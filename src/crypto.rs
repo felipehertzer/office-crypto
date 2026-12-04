@@ -14,9 +14,10 @@ use sha2::{Digest, Sha512};
 use std::io::prelude::*;
 use std::io::Cursor;
 
-// unused blocks are meant to verify password/file integrity
-const _BLOCK1: [u8; 8] = [0xFE, 0xA7, 0xD2, 0x76, 0x3B, 0x4B, 0x9E, 0x79];
-const _BLOCK2: [u8; 8] = [0xD7, 0xAA, 0x0F, 0x6D, 0x30, 0x61, 0x34, 0x4E];
+// The keys of the password verifier's input and hash ([MS-OFFCRYPTO] 2.3.4.13), and of the
+// secret key. The unused blocks are meant to verify file integrity.
+const BLOCK1: [u8; 8] = [0xFE, 0xA7, 0xD2, 0x76, 0x3B, 0x4B, 0x9E, 0x79];
+const BLOCK2: [u8; 8] = [0xD7, 0xAA, 0x0F, 0x6D, 0x30, 0x61, 0x34, 0x4E];
 const BLOCK3: [u8; 8] = [0x14, 0x6E, 0x0B, 0xE7, 0xAB, 0xAC, 0xD0, 0xD6];
 const _BLOCK4: [u8; 8] = [0x5F, 0xB2, 0xAD, 0x01, 0x0C, 0xB9, 0xE1, 0xF6];
 const _BLOCK5: [u8; 8] = [0xA0, 0x67, 0x7F, 0x02, 0xB2, 0x2C, 0x84, 0x33];
@@ -174,10 +175,48 @@ impl AgileEncryptionInfo {
         Ok(aei)
     }
 
+    /// The package's secret key; [`InvalidPassword`] when the password's verifier doesn't match.
     pub fn key_from_password(&self, password: &str) -> Result<Vec<u8>, DecryptError> {
         let digest = self.iterated_hash_from_password(password)?;
+        validate!(self.password_verified(&digest)?, InvalidPassword)?;
         let encryption_key = self.encryption_key(&digest, &BLOCK3)?;
         self.decrypt_aes_cbc(&encryption_key)
+    }
+
+    /// Whether the password whose iterated hash is `digest` is the one the file was encrypted
+    /// with: its verifier, decrypted, hashes to its verifier hash ([MS-OFFCRYPTO] 2.3.4.13).
+    fn password_verified(&self, digest: &[u8]) -> Result<bool, DecryptError> {
+        let input = self.decrypt_cbc(
+            &self.encryption_key(digest, &BLOCK1)?,
+            &self.encrypted_verifier_hash_input,
+        )?;
+        let value = self.decrypt_cbc(
+            &self.encryption_key(digest, &BLOCK2)?,
+            &self.encrypted_verifier_hash_value,
+        )?;
+        let input = input
+            .get(..self.password_salt.len())
+            .ok_or(InvalidStructure)?;
+        match self.password_hash_algorithm.as_str() {
+            "SHA512" => Ok(value.get(..64) == Some(Sha512::digest(input).as_slice())),
+            other => Err(Unimplemented(other.to_owned())),
+        }
+    }
+
+    /// `ciphertext`, whole 16-byte blocks, decrypted with AES-256-CBC under the password's salt.
+    fn decrypt_cbc(&self, key: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, DecryptError> {
+        validate!(key.len() == 32, InvalidStructure)?;
+        validate!(
+            !ciphertext.is_empty() && ciphertext.len().is_multiple_of(16),
+            InvalidStructure
+        )?;
+        let cipher =
+            cbc::Decryptor::<aes::Aes256>::new(key.into(), self.password_salt.as_slice().into());
+        let mut plaintext = vec![0; ciphertext.len()];
+        cipher
+            .decrypt_padded_b2b_mut::<NoPadding>(ciphertext, &mut plaintext)
+            .map_err(|_| InvalidStructure)?;
+        Ok(plaintext)
     }
 
     pub fn decrypt(
@@ -489,11 +528,30 @@ impl StandardEncryptionInfo {
         buf2.iter_mut().zip(h.iter()).for_each(|(a, b)| *a ^= *b);
         let x2 = Sha1::digest(buf2);
 
-        [x1, x2]
+        let key = [x1, x2]
             .concat()
             .get(..cb_required_key_length as usize)
             .map(ToOwned::to_owned)
-            .ok_or(InvalidStructure)
+            .ok_or(InvalidStructure)?;
+        validate!(self.password_verified(&key)?, InvalidPassword)?;
+        Ok(key)
+    }
+
+    /// Whether `key` is the password's: the verifier it decrypts hashes to the verifier hash it
+    /// decrypts ([MS-OFFCRYPTO] 2.3.4.9).
+    fn password_verified(&self, key: &[u8]) -> Result<bool, DecryptError> {
+        validate!(key.len() == 16, InvalidStructure)?;
+        validate!(self.encrypted_verifier.len() == 16, InvalidStructure)?;
+        validate!(self.encrypted_verifier_hash.len() == 32, InvalidStructure)?;
+        let mut verifier = [0; 16];
+        let mut hash = [0; 32];
+        ecb::Decryptor::<aes::Aes128>::new(key.into())
+            .decrypt_padded_b2b_mut::<NoPadding>(&self.encrypted_verifier, &mut verifier)
+            .map_err(|_| InvalidStructure)?;
+        ecb::Decryptor::<aes::Aes128>::new(key.into())
+            .decrypt_padded_b2b_mut::<NoPadding>(&self.encrypted_verifier_hash, &mut hash)
+            .map_err(|_| InvalidStructure)?;
+        Ok(Sha1::digest(verifier).as_slice() == &hash[..20])
     }
 
     pub fn decrypt(

@@ -22,7 +22,7 @@
 //!     * [x] MS-PPTX (OOXML) (PowerPoint 2007-Present)
 //! * [~] Office Binary Document RC4 CryptoAPI
 //!     * [x] MS-DOC (Word 2002, 2003, 2004)
-//!     * [ ] MS-XLS (Excel 2002, 2003, 2004)
+//!     * [x] MS-XLS (Excel 97-2004, RC4 and RC4 CryptoAPI)
 //!     * [x] MS-PPT (PowerPoint 2002, 2003, 2004)
 //! * [ ] ECMA-376 (Extensible Encryption)
 //!
@@ -36,7 +36,7 @@ mod method;
 mod ole;
 
 use crypto::{AgileEncryptionInfo, StandardEncryptionInfo};
-use format::{doc97, ppt97};
+use format::{doc97, ppt97, xls97};
 use ole::OleFile;
 use std::path::Path;
 use thiserror::Error;
@@ -64,6 +64,20 @@ pub fn decrypt_from_file<P: AsRef<Path>>(path: P, password: &str) -> Result<Vec<
     decrypt(&mut olefile, password)
 }
 
+/// The streams at the top of an OLE compound file, by name.
+///
+/// The directory is read by walking it whole, as it is when decrypting, never by the order its
+/// names are sorted in: writers that leave the sorting broken are common, and readers such as
+/// Office and olefile open their files. What a caller checks to tell an encrypted workbook
+/// (EncryptionInfo, EncryptedPackage) from an .xls (Workbook, or Book) before decrypting anything.
+///
+/// Returns [`DecryptError`] if the file is not a compound file, or its directory is damaged.
+pub fn root_streams(raw: &[u8]) -> Result<Vec<String>, DecryptError> {
+    let mut olefile = OleFile::new(raw.to_vec())?;
+    olefile.init()?;
+    Ok(olefile.root_stream_names())
+}
+
 /// Decrypt bytes as an MS Office file, returning the decrypted bytes.
 ///
 /// Returns [`DecryptError`] if any part of the file is malformed.
@@ -81,9 +95,7 @@ fn decrypt(olefile: &mut OleFile, password: &str) -> Result<Vec<u8>, DecryptErro
     } else if olefile.exists(&["WordDocument".to_owned()])? {
         doc97::decrypt_doc97(olefile, password)
     } else if olefile.exists(&["Workbook".to_owned()])? {
-        Err(DecryptError::Unimplemented(
-            "Excel binary format (.xls) not yet supported".to_owned(),
-        ))
+        xls97::decrypt_xls97(olefile, password)
     } else if olefile.exists(&["Current User".to_owned()])? {
         ppt97::decrypt_ppt97(olefile, password)
     } else {
@@ -122,6 +134,9 @@ pub enum DecryptError {
     InvalidStructure,
     #[error("File is not encrypted")]
     NotEncrypted,
+    /// The password is not the one the file was encrypted with: its verifier doesn't match.
+    #[error("Invalid password")]
+    InvalidPassword,
     #[error("Unimplemented: `{0}`")]
     Unimplemented(String),
     #[error("Unknown Error")]

@@ -28,11 +28,28 @@ let docx = read_docx(&decrypted).unwrap();
     * [x] MS-PPTX (OOXML) (PowerPoint 2007-Present)
 * [-] Office Binary Document RC4 CryptoAPI
     * [x] MS-DOC (Word 2002, 2003, 2004)
-    * [ ] MS-XLS (Excel 2002, 2003, 2004)
+    * [x] MS-XLS (Excel 97-2004, RC4 and RC4 CryptoAPI)
     * [x] MS-PPT (PowerPoint 2002, 2003, 2004)
 * [ ] ECMA-376 (Extensible Encryption)
 
 Non-SHA512 hash functions are not yet implemented. This only affects Agile encrypted files, but I have yet to find one that doesn't use SHA512.
+
+## Errors
+
+A password that doesn't open the file is [`DecryptError::InvalidPassword`], in every format: the
+file's password verifier is checked before anything is decrypted, so a wrong password is told
+apart from a damaged file (`InvalidStructure`). A protection this crate doesn't decrypt (XOR
+obfuscation, a hash other than SHA-512 in Agile encryption) is `Unimplemented`.
+
+A decrypted .xls keeps its records where they were, so the sheet offsets its BoundSheet8 records
+hold stay true; its FILEPASS record stays too, renamed to a record type no reader knows.
+
+## Streams
+
+`root_streams` lists the streams at the top of a compound file, to tell an encrypted workbook
+(EncryptionInfo and EncryptedPackage) from an .xls (Workbook, or Book) before decrypting anything.
+The directory is walked whole, as it is to decrypt, so a file whose directory names are out of
+order (some writers leave them so) is read as Office reads it.
 
 ## Performance
 

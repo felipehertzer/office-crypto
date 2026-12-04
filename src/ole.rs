@@ -189,6 +189,21 @@ impl OleFile {
         self.open_helper(node.packed.isect_start, node.size, false)
     }
 
+    /// The names of the streams the root storage holds, as the file spells them, in the order of
+    /// their directory entries.
+    pub fn root_stream_names(&self) -> Vec<String> {
+        let Some(root) = self.direntries.get(self.root_sid) else {
+            return Vec::new();
+        };
+        let mut sids: Vec<usize> = root.children_map.values().copied().collect();
+        sids.sort_unstable();
+        sids.into_iter()
+            .filter_map(|sid| self.direntries.get(sid))
+            .filter(|entry| entry.packed.entry_type == STGTY_STREAM)
+            .map(|entry| entry.name.clone())
+            .collect()
+    }
+
     pub fn exists(&self, path: &[String]) -> Result<bool, DecryptError> {
         Ok(path.iter().all(|name| {
             self.direntries

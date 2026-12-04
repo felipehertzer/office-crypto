@@ -184,7 +184,7 @@ pub fn decrypt_doc97(olefile: &mut OleFile, password: &str) -> Result<Vec<u8>, D
                     &header.encrypted_verifier,
                     &header.encrypted_verifier_hash
                 ),
-                InvalidStructure
+                InvalidPassword
             )?;
 
             ("rc4", password.to_owned(), header.salt, 0)
@@ -205,7 +205,7 @@ pub fn decrypt_doc97(olefile: &mut OleFile, password: &str) -> Result<Vec<u8>, D
                 &header.encrypted_verifier_hash,
             );
 
-            validate!(password_valid, InvalidStructure)?;
+            validate!(password_valid, InvalidPassword)?;
 
             (
                 "rc4_cryptoapi",

@@ -89,7 +89,8 @@ fn rc4_cryptoapi_ppt() {
 fn ppt97_wrong_password() {
     let result = decrypt_from_bytes(utils::read_test_file("testRC4CryptoAPI.ppt"), "wrong");
 
-    assert!(matches!(result, Err(DecryptError::InvalidStructure)));
+    // A wrong password is told apart from a damaged file.
+    assert!(matches!(result, Err(DecryptError::InvalidPassword)));
 }
 
 #[test]

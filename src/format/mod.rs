@@ -3,3 +3,4 @@
 pub mod common;
 pub mod doc97;
 pub mod ppt97;
+pub mod xls97;

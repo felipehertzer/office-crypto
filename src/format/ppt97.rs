@@ -297,7 +297,7 @@ pub fn decrypt_ppt97(olefile: &mut OleFile, password: &str) -> Result<Vec<u8>, D
             &header.encrypted_verifier,
             &header.encrypted_verifier_hash,
         ),
-        InvalidStructure
+        InvalidPassword
     )?;
 
     // Everything that is not a persist object still marks where one ends.

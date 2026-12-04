@@ -34,6 +34,7 @@ ecb = "0.1.2"
 thiserror = "2.0.17"
 
 [dev-dependencies]
+calamine = "0.39.0"
 bencher = "0.1.5"
 docx-rs = "0.4.2"
 
