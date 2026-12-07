@@ -77,78 +77,68 @@ impl AgileEncryptionInfo {
         loop {
             match reader.read_event().map_err(|_| InvalidStructure)? {
                 Event::Empty(e) => match e.name().as_ref() {
-                    b"keyData" if !set_key_data => {
+                    "keyData" if !set_key_data => {
                         for attr in e.attributes() {
                             let attr = attr.map_err(|_| InvalidStructure)?;
                             match attr.key.as_ref() {
-                                b"saltValue" => {
-                                    aei.key_data_salt = b64_decode(&attr.value)?;
+                                "saltValue" => {
+                                    aei.key_data_salt = b64_decode(attr.value.as_bytes())?;
                                 }
-                                b"hashAlgorithm" => {
-                                    aei.key_data_hash_algorithm =
-                                        String::from_utf8(attr.value.into_owned())
-                                            .map_err(|_| InvalidStructure)?;
+                                "hashAlgorithm" => {
+                                    aei.key_data_hash_algorithm = attr.value.into_owned();
                                 }
-                                b"blockSize" => {
+                                "blockSize" => {
                                     aei.key_data_block_size =
-                                        String::from_utf8(attr.value.into_owned())
-                                            .map_err(|_| InvalidStructure)?
-                                            .parse()
-                                            .map_err(|_| InvalidStructure)?;
+                                        attr.value.parse().map_err(|_| InvalidStructure)?;
                                 }
                                 _ => (),
                             }
                         }
                         set_key_data = true;
                     }
-                    b"dataIntegrity" if !set_hmac_data => {
+                    "dataIntegrity" if !set_hmac_data => {
                         for attr in e.attributes() {
                             let attr = attr.map_err(|_| InvalidStructure)?;
                             match attr.key.as_ref() {
-                                b"encryptedHmacKey" => {
-                                    aei.encrypted_hmac_key = b64_decode(&attr.value)?;
+                                "encryptedHmacKey" => {
+                                    aei.encrypted_hmac_key = b64_decode(attr.value.as_bytes())?;
                                 }
-                                b"encryptedHmacValue" => {
-                                    aei.encrypted_hmac_value = b64_decode(&attr.value)?;
+                                "encryptedHmacValue" => {
+                                    aei.encrypted_hmac_value = b64_decode(attr.value.as_bytes())?;
                                 }
                                 _ => (),
                             }
                         }
                         set_hmac_data = true;
                     }
-                    b"p:encryptedKey" if !set_password_node => {
+                    "p:encryptedKey" if !set_password_node => {
                         for attr in e.attributes() {
                             let attr = attr.map_err(|_| InvalidStructure)?;
                             match attr.key.as_ref() {
-                                b"encryptedVerifierHashInput" => {
-                                    aei.encrypted_verifier_hash_input = b64_decode(&attr.value)?;
+                                "encryptedVerifierHashInput" => {
+                                    aei.encrypted_verifier_hash_input =
+                                        b64_decode(attr.value.as_bytes())?;
                                 }
-                                b"encryptedVerifierHashValue" => {
-                                    aei.encrypted_verifier_hash_value = b64_decode(&attr.value)?;
+                                "encryptedVerifierHashValue" => {
+                                    aei.encrypted_verifier_hash_value =
+                                        b64_decode(attr.value.as_bytes())?;
                                 }
-                                b"encryptedKeyValue" => {
-                                    aei.encrypted_key_value = b64_decode(&attr.value)?;
+                                "encryptedKeyValue" => {
+                                    aei.encrypted_key_value = b64_decode(attr.value.as_bytes())?;
                                 }
-                                b"spinCount" => {
-                                    aei.spin_count = String::from_utf8(attr.value.into_owned())
-                                        .map_err(|_| InvalidStructure)?
-                                        .parse()
-                                        .map_err(|_| InvalidStructure)?;
+                                "spinCount" => {
+                                    aei.spin_count =
+                                        attr.value.parse().map_err(|_| InvalidStructure)?;
                                 }
-                                b"saltValue" => {
-                                    aei.password_salt = b64_decode(&attr.value)?;
+                                "saltValue" => {
+                                    aei.password_salt = b64_decode(attr.value.as_bytes())?;
                                 }
-                                b"hashAlgorithm" => {
-                                    aei.password_hash_algorithm =
-                                        String::from_utf8(attr.value.into_owned())
-                                            .map_err(|_| InvalidStructure)?;
+                                "hashAlgorithm" => {
+                                    aei.password_hash_algorithm = attr.value.into_owned();
                                 }
-                                b"keyBits" => {
+                                "keyBits" => {
                                     aei.password_key_bits =
-                                        String::from_utf8(attr.value.into_owned())
-                                            .map_err(|_| InvalidStructure)?
-                                            .parse()
-                                            .map_err(|_| InvalidStructure)?;
+                                        attr.value.parse().map_err(|_| InvalidStructure)?;
                                 }
                                 _ => (),
                             }
